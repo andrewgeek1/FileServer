@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📁 Файловый Сервер</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- === Заголовок === -->
+        <header>
+            <h1>📁 Файловый Сервер</h1>
+            <div class="subtitle">Управляйте файлами и анализируйте статистику</div>
+        </header>
+        
+        <div class="main-content">
+            <!-- === Левая колонка: Загрузка и Статистика === -->
+            <div class="left-column">
+                <div class="section">
+                    <h2>📤 Загрузить Файлы</h2>
+
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📁</div>
+                        <h3>Перетащите файлы сюда</h3>
+                        <p>или нажмите кнопку ниже для выбора файлов</p>
+                        <p class="file-types">Поддерживаются: .txt, .csv файлы</p>
+                    </div>
+
+                    <!-- Кнопка выбора файлов -->
+                    <label for="fileInput" class="btn upload-btn">Выбрать файлы</label>
+                    <input type="file" id="fileInput" multiple 
+                        title="Выберите файлы для загрузки" 
+                        aria-label="Выберите файлы для загрузки">
+                </div>
+
+                <div class="section">
+                    <h2>📊 Статистика</h2>
+                    <div class="stats-panel" id="statsPanel">
+                        <!-- Здесь будет статистика -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- === Правая колонка: Список файлов === -->
+            <div class="right-column">
+                <div class="section">
+                    <h2>📋 Список Файлов</h2>
+                    <button class="btn" onclick="loadFiles()">🔄 Обновить</button>
+                    <div class="file-list" id="fileList">
+                        <div class="loading">Загрузка файлов...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+const SERVER_URL = 'http://localhost:8888';
+
+document.addEventListener('DOMContentLoaded', loadFiles);
+
+// === Drag & Drop ===
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+
+uploadArea.addEventListener('click', () => fileInput.click());
+uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('dragover');
+});
+uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    handleFiles(e.dataTransfer.files);
+});
+
+fileInput.addEventListener('change', (e) => handleFiles(e.target.files));
+
+// === Загрузка файлов на сервер ===
+async function handleFiles(files) {
+    for (let file of files) {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const response = await fetch(`${SERVER_URL}/upload`, {
+                method: 'POST',
+                body: formData
+            });
+            
+            if (response.ok) {
+                showMessage('Файл успешно загружен!', 'success');
+                loadFiles();
+            } else {
+                showMessage('Ошибка при загрузке файла', 'error');
+            }
+        } catch (error) {
+            showMessage('Ошибка при загрузке файла: ' + error.message, 'error');
+        }
+    }
+}
+
+// === Загрузка списка файлов ===
+async function loadFiles() {
+    const fileList = document.getElementById('fileList');
+    fileList.innerHTML = '<div class="loading">Загрузка файлов...</div>';
+
+    try {
+        const response = await fetch(`${SERVER_URL}/files`);
+        const files = await response.json();
+
+        if (!files || files.length === 0) {
+            fileList.innerHTML = '<div class="loading">Файлы не найдены</div>';
+            return;
+        }
+
+        fileList.innerHTML = '';
+        files.forEach(file => {
+            const fileItem = document.createElement('div');
+            fileItem.className = 'file-item';
+            fileItem.innerHTML = `
+                <div class="file-name">${file}</div>
+                <div class="file-actions">
+                    <button class="btn" onclick="downloadFile('${file}')" title="Скачать">📥</button>
+                    <button class="btn btn-success" onclick="showStats('${file}')" title="Статистика">📊</button>
+                    <button class="btn btn-danger" onclick="deleteFile('${file}')" title="Удалить">🗑️</button>
+                </div>
+            `;
+            fileList.appendChild(fileItem);
+        });
+    } catch (error) {
+        fileList.innerHTML = `<div class="error">Ошибка загрузки файлов: ${error.message}</div>`;
+    }
+}
+
+// === Скачать файл ===
+function downloadFile(filename) {
+    const url = `${SERVER_URL}/files/${encodeURIComponent(filename)}`;
+    window.location.href = url;
+}
+
+// === Показ статистики файла ===
+async function showStats(filename) {
+    const statsPanel = document.getElementById('statsPanel');
+    statsPanel.style.display = 'block';
+    statsPanel.innerHTML = '<div class="loading">Загрузка статистики...</div>';
+
+    try {
+        const response = await fetch(`${SERVER_URL}/files/${encodeURIComponent(filename)}?stats`);
+        if (!response.ok) throw new Error('Файл не найден');
+        const stats = await response.json();
+
+        statsPanel.innerHTML = `
+            <h3>Статистика файла: ${filename}</h3>
+            <table class="stats-table">
+                <tr><th>Параметр</th><th>Значение</th></tr>
+                <tr><td>Количество символов</td><td>${stats.char_count}</td></tr>
+                <tr><td>Количество слов</td><td>${stats.word_count}</td></tr>
+                <tr><td>Тип файла</td><td>${stats.type}</td></tr>
+            </table>
+        `;
+    } catch (error) {
+        statsPanel.innerHTML = `<div class="error">Ошибка загрузки статистики: ${error.message}</div>`;
+    }
+}
+
+// === Удаление файла ===
+async function deleteFile(filename) {
+    if (!confirm(`Вы уверены, что хотите удалить файл ${filename}?`)) return;
+
+    try {
+        const response = await fetch(`${SERVER_URL}/files/${encodeURIComponent(filename)}`, { method: 'DELETE' });
+        if (response.ok) {
+            showMessage('Файл успешно удален!', 'success');
+            loadFiles();
+            document.getElementById('statsPanel').style.display = 'none';
+        } else {
+            showMessage('Ошибка при удалении файла', 'error');
+        }
+    } catch (error) {
+        showMessage('Ошибка при удалении файла: ' + error.message, 'error');
+    }
+}
+
+// === Всплывающие сообщения ===
+function showMessage(message, type) {
+    const messageDiv = document.createElement('div');
+    messageDiv.className = type;
+    messageDiv.textContent = message;
+    document.body.appendChild(messageDiv);
+    setTimeout(() => messageDiv.remove(), 3000);
+}
+</script>
+</body>
+</html>
